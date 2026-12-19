@@ -690,18 +690,21 @@ private fun DeactivateFortressDialog(
 ) {
     val context = LocalContext.current
     val endTimeMs by ShieldCooldownManager.endTimeMs.collectAsState()
-    var remainingMs by remember { mutableStateOf(ShieldCooldownManager.COOLDOWN_DURATION_MS) }
+    var remainingMs by remember { mutableStateOf(0L) }
     var isCountdownComplete by remember { mutableStateOf(false) }
 
+    val hasStartedWaitMode = endTimeMs > 0L
+
     LaunchedEffect(Unit) {
-        val activeEnd = ShieldCooldownManager.startOrResume(context)
-        val initialRemaining = (activeEnd - System.currentTimeMillis()).coerceAtLeast(0L)
-        remainingMs = initialRemaining
-        isCountdownComplete = initialRemaining <= 0L
+        ShieldCooldownManager.initialize(context)
     }
 
     LaunchedEffect(endTimeMs) {
-        if (endTimeMs <= 0L) return@LaunchedEffect
+        if (endTimeMs <= 0L) {
+            remainingMs = 0L
+            isCountdownComplete = false
+            return@LaunchedEffect
+        }
         while (true) {
             val remaining = (endTimeMs - System.currentTimeMillis()).coerceAtLeast(0L)
             remainingMs = remaining
@@ -714,7 +717,9 @@ private fun DeactivateFortressDialog(
         }
     }
 
-    val formattedCountdown = ShieldCooldownManager.formatRemaining(remainingMs)
+    val formattedCountdown = ShieldCooldownManager.formatRemaining(
+        if (hasStartedWaitMode) remainingMs else ShieldCooldownManager.COOLDOWN_DURATION_MS
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -734,35 +739,72 @@ private fun DeactivateFortressDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (!isCountdownComplete) {
-                        "Pause and breathe: $formattedCountdown...\nTimer keeps running in the background."
-                    } else {
-                        "Are you sure you want to proceed?"
+                    text = when {
+                        !hasStartedWaitMode ->
+                            "A 3-hour wait mode is required before turning off the shield."
+                        !isCountdownComplete ->
+                            "Pause and breathe: $formattedCountdown...\nTimer keeps running in the background."
+                        else ->
+                            "Are you sure you want to proceed?"
                     },
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (!isCountdownComplete) TerracottaClay else MutedCharcoalOlive
+                    color = if (isCountdownComplete) MutedCharcoalOlive else TerracottaClay
                 )
             }
         },
         confirmButton = {
-            Button(
-                onClick = onConfirmDeactivate,
-                enabled = isCountdownComplete,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TerracottaClay,
-                    disabledContainerColor = WarmLinen
-                )
-            ) {
-                Text(
-                    text = if (isCountdownComplete) "Turn Off" else "Wait $formattedCountdown",
-                    color = if (isCountdownComplete) Color.White else MutedCharcoalOlive,
-                    fontWeight = FontWeight.Bold
-                )
+            when {
+                !hasStartedWaitMode -> {
+                    Button(
+                        onClick = {
+                            val activeEnd = ShieldCooldownManager.startOrResume(context)
+                            remainingMs = (activeEnd - System.currentTimeMillis()).coerceAtLeast(0L)
+                            isCountdownComplete = remainingMs <= 0L
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = TerracottaClay)
+                    ) {
+                        Text(
+                            text = "Get in Wait Mode",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                isCountdownComplete -> {
+                    Button(
+                        onClick = onConfirmDeactivate,
+                        colors = ButtonDefaults.buttonColors(containerColor = TerracottaClay)
+                    ) {
+                        Text(
+                            text = "Turn Off",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                else -> {
+                    Button(
+                        onClick = {},
+                        enabled = false,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TerracottaClay,
+                            disabledContainerColor = WarmLinen
+                        )
+                    ) {
+                        Text(
+                            text = "Wait $formattedCountdown",
+                            color = MutedCharcoalOlive,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onCancelCooldown) {
+            TextButton(
+                onClick = if (hasStartedWaitMode) onCancelCooldown else onDismiss
+            ) {
                 Text("Keep On", color = BritishRacingSage, fontWeight = FontWeight.Bold)
             }
         },
