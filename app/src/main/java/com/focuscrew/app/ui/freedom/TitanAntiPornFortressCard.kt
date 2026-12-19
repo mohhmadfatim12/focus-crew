@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +67,7 @@ import com.focuscrew.app.ui.theme.TerracottaClay
 import com.focuscrew.app.ui.theme.WarmLinen
 import com.focuscrew.app.ui.theme.WhisperBorder
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 @Composable
 fun TitanAntiPornFortressCard() {
@@ -654,21 +656,41 @@ private fun CompactStatusPill(
     }
 }
 
+private const val DEACTIVATE_COOLDOWN_SECONDS = 3 * 60 * 60 // 3 hours
+
+private fun formatCooldown(totalSeconds: Int): String {
+    val safeSeconds = totalSeconds.coerceAtLeast(0)
+    val hours = safeSeconds / 3600
+    val minutes = (safeSeconds % 3600) / 60
+    val seconds = safeSeconds % 60
+    return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+}
+
 @Composable
 private fun DeactivateFortressDialog(
     onConfirmDeactivate: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var countdownSeconds by remember { mutableIntStateOf(10) }
+    val endTimeMillis = remember {
+        SystemClock.elapsedRealtime() + DEACTIVATE_COOLDOWN_SECONDS * 1000L
+    }
+    var countdownSeconds by remember { mutableIntStateOf(DEACTIVATE_COOLDOWN_SECONDS) }
     var isCountdownComplete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        while (countdownSeconds > 0) {
+    LaunchedEffect(endTimeMillis) {
+        while (true) {
+            val remainingMillis = endTimeMillis - SystemClock.elapsedRealtime()
+            if (remainingMillis <= 0L) {
+                countdownSeconds = 0
+                isCountdownComplete = true
+                break
+            }
+            countdownSeconds = ((remainingMillis + 999L) / 1000L).toInt()
             delay(1000L)
-            countdownSeconds--
         }
-        isCountdownComplete = true
     }
+
+    val formattedCountdown = formatCooldown(countdownSeconds)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -689,7 +711,7 @@ private fun DeactivateFortressDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (!isCountdownComplete) {
-                        "Pause and breathe: ${countdownSeconds}s..."
+                        "Pause and breathe: $formattedCountdown..."
                     } else {
                         "Are you sure you want to proceed?"
                     },
@@ -709,7 +731,7 @@ private fun DeactivateFortressDialog(
                 )
             ) {
                 Text(
-                    text = if (isCountdownComplete) "Turn Off" else "Wait ${countdownSeconds}s",
+                    text = if (isCountdownComplete) "Turn Off" else "Wait $formattedCountdown",
                     color = if (isCountdownComplete) Color.White else MutedCharcoalOlive,
                     fontWeight = FontWeight.Bold
                 )
