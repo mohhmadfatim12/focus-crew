@@ -856,63 +856,6 @@ fun TimerScreen(
                                 )
                             )
                         }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
-                        )
-
-                        // Row 3: Commitment Mode
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("🎯", fontSize = 15.sp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Commitment",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (selectedCommitmentMode == CommitmentMode.STRICT_TIMER) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clickable {
-                                        selectedCommitmentMode = CommitmentMode.STRICT_TIMER
-                                        TimerManager.setCommitmentMode(CommitmentMode.STRICT_TIMER)
-                                    }
-                                ) {
-                                    Text(
-                                        text = "⏱️ Timer",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selectedCommitmentMode == CommitmentMode.STRICT_TIMER) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = if (selectedCommitmentMode == CommitmentMode.TASK_BASED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clickable {
-                                        selectedCommitmentMode = CommitmentMode.TASK_BASED
-                                        TimerManager.setCommitmentMode(CommitmentMode.TASK_BASED)
-                                    }
-                                ) {
-                                    Text(
-                                        text = "✅ Tasks",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selectedCommitmentMode == CommitmentMode.TASK_BASED) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
             }

@@ -74,7 +74,6 @@ import com.focuscrew.app.service.BlockerManager
 import com.focuscrew.app.service.ReelCounterManager
 import com.focuscrew.app.service.ReelNotificationManager
 import com.focuscrew.app.ui.apps.AppPickerScreen
-import com.focuscrew.app.ui.history.HistoryScreen
 import com.focuscrew.app.ui.onboarding.OnboardingPermissionDialog
 import com.focuscrew.app.ui.onboarding.OnboardingPreferences
 import com.focuscrew.app.ui.reel.NeuroAuditScreen
@@ -109,7 +108,6 @@ enum class AppScreen {
     TASK_ALARM,
     REEL_COUNTER,
     APP_PICKER,
-    HISTORY,
     SETTINGS,
     FREEDOM_VAULT
 }
@@ -390,7 +388,6 @@ private fun MainContent(
         AppScreen.TASK_ALARM -> "Task Alarm"
         AppScreen.REEL_COUNTER -> "Reel Counter"
         AppScreen.APP_PICKER -> "App Blocker"
-        AppScreen.HISTORY -> "Stats & Streaks"
         AppScreen.SETTINGS -> "Settings"
         AppScreen.FREEDOM_VAULT -> "Freedom Vault"
     }
@@ -710,23 +707,6 @@ private fun MainContent(
                         modifier = Modifier.padding(start = 24.dp, top = 12.dp, bottom = 4.dp)
                     )
 
-                    // Stats & Streaks
-                    NavigationDrawerItem(
-                        label = { Text("Stats & Streaks", fontWeight = FontWeight.SemiBold) },
-                        icon = { Text("📊", fontSize = 18.sp) },
-                        selected = currentScreen == AppScreen.HISTORY,
-                        onClick = {
-                            currentScreen = AppScreen.HISTORY
-                            onScreenChange(AppScreen.HISTORY)
-                            scope.launch { drawerState.close() }
-                        },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
-                    )
-
                     // App Settings
                     NavigationDrawerItem(
                         label = { Text("App Settings", fontWeight = FontWeight.SemiBold) },
@@ -859,17 +839,6 @@ private fun MainContent(
                         label = { Text("Blocker") },
                         colors = navItemColors
                     )
-
-                    NavigationBarItem(
-                        selected = currentScreen == AppScreen.HISTORY,
-                        onClick = {
-                            currentScreen = AppScreen.HISTORY
-                            onScreenChange(AppScreen.HISTORY)
-                        },
-                        icon = { Text("📊", fontSize = 18.sp) },
-                        label = { Text("History") },
-                        colors = navItemColors
-                    )
                 }
             }
         ) { innerPadding ->
@@ -914,15 +883,6 @@ private fun MainContent(
                             currentScreen = AppScreen.FREEDOM_VAULT
                             onScreenChange(AppScreen.FREEDOM_VAULT)
                         },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    )
-                }
-
-                AppScreen.HISTORY -> {
-                    HistoryScreen(
-                        repository = repository,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
