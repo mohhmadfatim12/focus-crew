@@ -249,7 +249,7 @@ private fun MainContent(
     var showPaywall by remember { mutableStateOf(false) }
 
     var showOnboarding by remember {
-        mutableStateOf(!isServiceConnected && !OnboardingPreferences.hasCompleted(context))
+        mutableStateOf(!OnboardingPreferences.hasCompleted(context))
     }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -278,6 +278,7 @@ private fun MainContent(
         FocusCrewVpnService.autoStartIfPermitted(context)
         TrialSubscriptionManager.initialize(context)
         AppSecurityManager.initialize(context)
+        com.focuscrew.app.service.UninstallLockManager.initialize(context)
         ReelNotificationManager.createNotificationChannel(context)
         if (reelStats.isNotificationEnabled) {
             ReelNotificationManager.updateNotification(context, reelStats)
@@ -300,14 +301,6 @@ private fun MainContent(
     LaunchedEffect(repository) {
         TimerManager.initialize(context)
         TimerManager.initRepository(repository)
-    }
-
-    // Dismiss onboarding once service is connected
-    LaunchedEffect(isServiceConnected) {
-        if (isServiceConnected) {
-            OnboardingPreferences.markCompleted(context)
-            showOnboarding = false
-        }
     }
 
     // Security PIN Lock Gate

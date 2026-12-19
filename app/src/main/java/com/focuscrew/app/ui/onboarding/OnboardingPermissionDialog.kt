@@ -1,37 +1,66 @@
 package com.focuscrew.app.ui.onboarding
 
+import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import com.focuscrew.app.service.BlockerManager
+import com.focuscrew.app.service.FocusCrewVpnService
+import com.focuscrew.app.service.UninstallLockManager
+import com.focuscrew.app.util.RestrictedSettingsHelper
 
 object OnboardingPreferences {
     private const val PREFS_NAME = "focuscrew_onboarding_prefs"
@@ -69,6 +98,61 @@ fun OnboardingPermissionDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val isAccessibilityGranted by BlockerManager.isServiceConnected.collectAsState()
+    val isUninstallLockGranted by UninstallLockManager.isAdminActiveState.collectAsState()
+
+    var isNotificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var isOverlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    var isVpnGranted by remember { mutableStateOf(VpnService.prepare(context) == null) }
+
+    LaunchedEffect(Unit) {
+        UninstallLockManager.initialize(context)
+        isNotificationGranted = hasNotificationPermission(context)
+        isOverlayGranted = Settings.canDrawOverlays(context)
+        isVpnGranted = VpnService.prepare(context) == null
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        isNotificationGranted = granted || hasNotificationPermission(context)
+    }
+
+    val vpnLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val granted = result.resultCode == Activity.RESULT_OK || VpnService.prepare(context) == null
+        isVpnGranted = granted
+        if (granted) {
+            FocusCrewVpnService.setVpnEnabled(true)
+            context.startService(Intent(context, FocusCrewVpnService::class.java))
+            Toast.makeText(context, "🛡️ VPN Shield enabled", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val deviceAdminLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        UninstallLockManager.refreshAdminState(context)
+    }
+
+    val overlayLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        isOverlayGranted = Settings.canDrawOverlays(context)
+    }
+
+    val accessibilityLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        // BlockerManager.isServiceConnected updates automatically when service binds
+    }
+
+    val allGranted = isNotificationGranted &&
+        isVpnGranted &&
+        isOverlayGranted &&
+        isAccessibilityGranted &&
+        isUninstallLockGranted
 
     Dialog(
         onDismissRequest = {
@@ -80,172 +164,205 @@ fun OnboardingPermissionDialog(
         Card(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 680.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Shield / Welcome Icon Badge
-                Card(
-                    shape = CircleShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                    ),
-                    modifier = Modifier.size(64.dp)
+                // Welcome Icon Badge
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .background(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text("🛡️", fontSize = 28.sp)
-                    }
+                    Text("🛡️", fontSize = 26.sp)
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = "Welcome to FocusCrew",
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
+                        fontSize = 20.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "To gently block distracting apps while you study, FocusCrew needs 1 one-time permission.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = "Grant these permissions once so blocking, timers, and 24h uninstall protection all work properly.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // Step-by-Step Guide Card
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        StepRow(
-                            stepNumber = "1",
-                            instruction = "Tap the green button below to open Settings"
-                        )
-                        StepRow(
-                            stepNumber = "2",
-                            instruction = "Find FocusCrew under Downloaded Apps or Installed Services"
-                        )
-                        StepRow(
-                            stepNumber = "3",
-                            instruction = "Turn the switch ON and tap Allow"
-                        )
-                    }
-                }
-
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        shape = RoundedCornerShape(12.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "⚠️ Android 13+ 'Restricted setting' Greyed Out?",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "If Android blocks accessibility:\n1. Tap 'Unlock in App Info' below\n2. Tap the 3 dots (⋮) in the top-right corner\n3. Tap 'Allow restricted settings' & enter PIN\n4. Return here & tap 'Open Settings & Enable'",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                                lineHeight = 15.sp
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    com.focuscrew.app.util.RestrictedSettingsHelper.openAppInfoForRestrictedSettings(context)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(38.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiary
-                                )
-                            ) {
-                                Text("🔓 1. Unlock in App Info", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Privacy Reassurance
+                // 1. Notifications (Android 13+)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    PermissionItemRow(
+                        icon = "🔔",
+                        title = "Notifications",
+                        description = "Live 3h Wait Mode & focus timer alerts",
+                        isGranted = isNotificationGranted,
+                        onGrantClick = {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                // 2. VPN SafeSearch & Adult Shield
+                PermissionItemRow(
+                    icon = "🌐",
+                    title = "VPN Shield",
+                    description = "SafeSearch & adult domain blocking",
+                    isGranted = isVpnGranted,
+                    onGrantClick = {
+                        val prepareIntent = VpnService.prepare(context)
+                        if (prepareIntent != null) {
+                            vpnLauncher.launch(prepareIntent)
+                        } else {
+                            isVpnGranted = true
+                            FocusCrewVpnService.setVpnEnabled(true)
+                            context.startService(Intent(context, FocusCrewVpnService::class.java))
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 3. Display Over Other Apps
+                PermissionItemRow(
+                    icon = "🪟",
+                    title = "Display Over Apps",
+                    description = "Show focus reminders & overlays",
+                    isGranted = isOverlayGranted,
+                    onGrantClick = {
+                        try {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            overlayLauncher.launch(intent)
+                        } catch (_: Exception) {
+                            overlayLauncher.launch(Intent(Settings.ACTION_SETTINGS))
+                        }
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 4. Accessibility Service
+                PermissionItemRow(
+                    icon = "♿",
+                    title = "Accessibility Service",
+                    description = "Detect & block distracting apps",
+                    isGranted = isAccessibilityGranted,
+                    onGrantClick = {
+                        try {
+                            accessibilityLauncher.launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        } catch (_: Exception) {
+                            accessibilityLauncher.launch(Intent(Settings.ACTION_SETTINGS))
+                        }
+                    }
+                )
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isAccessibilityGranted) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            RestrictedSettingsHelper.openAppInfoForRestrictedSettings(context)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.6f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = "🔓 Android 13+: Unlock Restricted Setting",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 5. 24-Hour Uninstall Protection (Device Admin)
+                PermissionItemRow(
+                    icon = "🔒",
+                    title = "24h Uninstall Lock",
+                    description = "Blocks normal uninstall (24h unlock wait)",
+                    isGranted = isUninstallLockGranted,
+                    onGrantClick = {
+                        deviceAdminLauncher.launch(UninstallLockManager.buildActivateIntent(context))
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
                 Text(
-                    text = "🔒 100% Offline & Safe: We never read your messages, screen text, or personal data. We only detect if a restricted app is launched.",
+                    text = "100% Offline & Private: We never read your messages or personal data.",
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Button(
                     onClick = {
                         OnboardingPreferences.markCompleted(context)
-                        openAccessibilitySettings(context)
                         onDismiss()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp),
+                        .height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary
                     )
                 ) {
                     Text(
-                        text = "Open Settings & Enable",
+                        text = if (allGranted) "All Set — Start FocusCrew" else "Continue",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
+                            fontSize = 14.sp
+                        ),
+                        color = Color.White
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                TextButton(
-                    onClick = {
-                        OnboardingPreferences.markCompleted(context)
-                        onDismiss()
+                if (!allGranted) {
+                    TextButton(
+                        onClick = {
+                            OnboardingPreferences.markCompleted(context)
+                            onDismiss()
+                        }
+                    ) {
+                        Text(
+                            text = "I'll Enable the Rest Later",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                ) {
-                    Text(
-                        text = "I'll Enable It Later",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
         }
@@ -253,56 +370,96 @@ fun OnboardingPermissionDialog(
 }
 
 @Composable
-private fun StepRow(
-    stepNumber: String,
-    instruction: String
+private fun PermissionItemRow(
+    icon: String,
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    onGrantClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isGranted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            }
+        ),
+        border = BorderStroke(
+            1.dp,
+            if (isGranted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+            }
+        ),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Card(
-            shape = CircleShape,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.primary
-            ),
-            modifier = Modifier.size(24.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(
-                modifier = Modifier.padding(2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
+            Text(icon, fontSize = 18.sp)
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stepNumber,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    ),
-                    textAlign = TextAlign.Center
+                    text = title,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = description,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (isGranted) {
+                Text(
+                    text = "✓ On",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1
+                )
+            } else {
+                Button(
+                    onClick = onGrantClick,
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(30.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary
+                    )
+                ) {
+                    Text(
+                        text = "Allow",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+            }
         }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Text(
-            text = instruction,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 
-private fun openAccessibilitySettings(context: Context) {
-    try {
-        val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        context.startActivity(Intent(Settings.ACTION_SETTINGS).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        })
+private fun hasNotificationPermission(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    } else {
+        true
     }
 }
