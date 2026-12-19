@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.focuscrew.app.service.FreedomVaultManager
 import com.focuscrew.app.ui.MainActivity
 import com.focuscrew.app.ui.theme.FocusCrewTheme
 import com.focuscrew.app.ui.timer.TimerManager
@@ -46,6 +47,7 @@ class CalmBlockActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        FreedomVaultManager.initialize(applicationContext)
         enableEdgeToEdge()
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
@@ -151,6 +153,7 @@ fun CalmBlockScreen(
     modifier: Modifier = Modifier
 ) {
     val snapshot by TimerManager.snapshot.collectAsState()
+    val vaultState by FreedomVaultManager.state.collectAsState()
     val isAdultOrWrongSearch = blockType == CalmBlockActivity.BLOCK_TYPE_ADULT_CONTENT
     val isSafeSearchLock = blockType == CalmBlockActivity.BLOCK_TYPE_SAFESEARCH
     val isCurfew = blockType == CalmBlockActivity.BLOCK_TYPE_CURFEW
@@ -227,7 +230,17 @@ fun CalmBlockScreen(
             text = when {
                 isAdultOrWrongSearch -> "FocusCrew intercepted explicit search terms to protect your discipline & dopamine."
                 isSafeSearchLock -> if (blockedAppLabel.contains("DNS", ignoreCase = true)) "DNS tampering is locked to preserve Nuclear Shield SafeSearch." else "Safe Search is locked on to protect your focus."
-                isCurfew -> "Rest and recharge. This app is paused during your curfew window (11:00 PM – 6:00 AM) to protect your sleep."
+                isCurfew -> {
+                    val startText = FreedomVaultManager.formatTime12Hour(
+                        vaultState.dangerZoneStartHour,
+                        vaultState.dangerZoneStartMinute
+                    )
+                    val endText = FreedomVaultManager.formatTime12Hour(
+                        vaultState.dangerZoneEndHour,
+                        vaultState.dangerZoneEndMinute
+                    )
+                    "Rest and recharge. This app is paused during your curfew window ($startText – $endText) to protect your sleep."
+                }
                 else -> "You chose to focus on \"${snapshot.activeSubject}\" right now."
             },
             style = MaterialTheme.typography.bodyMedium,

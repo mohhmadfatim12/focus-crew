@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.Calendar
+import java.util.Locale
 
 /**
  * Manager for Freedom Vault (Addiction Recovery Hub).
@@ -225,5 +226,15 @@ object FreedomVaultManager {
             }
         }
         return false
+    }
+
+    fun formatTime12Hour(hour: Int, minute: Int): String {
+        val amPm = if (hour >= 12) "PM" else "AM"
+        val h = when {
+            hour == 0 -> 12
+            hour > 12 -> hour - 12
+            else -> hour
+        }
+        return String.format(Locale.US, "%d:%02d %s", h, minute, amPm)
     }
 }
