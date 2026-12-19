@@ -73,9 +73,6 @@ fun TitanAntiPornFortressCard() {
     val context = LocalContext.current
     val isVpnRunning by FocusCrewVpnService.isVpnRunning.collectAsState()
     val isDefenderActive by AntiPornDefenderManager.isDefenderEnabled.collectAsState()
-    val isAccessibilityConnected by BlockerManager.isServiceConnected.collectAsState()
-    val domainsBlocked by FocusCrewVpnService.domainsBlockedCount.collectAsState()
-    val blockedSearches by AntiPornDefenderManager.blockedSearchesCount.collectAsState()
 
     val isFortressActive = isVpnRunning || isDefenderActive
     val ulyssesState by UlyssesLockManager.state.collectAsState()
@@ -83,7 +80,6 @@ fun TitanAntiPornFortressCard() {
 
     var showDeactivateDialog by remember { mutableStateOf(false) }
     var showUlyssesCoolDownDialog by remember { mutableStateOf(false) }
-    var showPurgeConfirmation by remember { mutableStateOf(false) }
     var cardCooldownRemainingMs by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
@@ -163,10 +159,12 @@ fun TitanAntiPornFortressCard() {
             // Master Header Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Box(
                         modifier = Modifier
                             .size(34.dp)
@@ -183,7 +181,21 @@ fun TitanAntiPornFortressCard() {
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val isWaiting = isFortressActive && cooldownEndTimeMs > 0L && cardCooldownRemainingMs > 0L
+                        val isCooldownDone = isFortressActive && cooldownEndTimeMs > 0L && cardCooldownRemainingMs <= 0L
+                        val statusColor = when {
+                            isWaiting || isCooldownDone -> TerracottaClay
+                            isFortressActive -> BritishRacingSage
+                            else -> MutedCharcoalOlive
+                        }
+                        val statusText = when {
+                            isWaiting -> "Wait Mode: ${ShieldCooldownManager.formatRemaining(cardCooldownRemainingMs)}"
+                            isCooldownDone -> "Cooldown done — tap switch"
+                            isFortressActive -> "Active & Enforcing"
+                            else -> "Disarmed"
+                        }
+
                         Text(
                             text = "Dopamine Shield",
                             fontSize = 15.sp,
@@ -194,21 +206,20 @@ fun TitanAntiPornFortressCard() {
                             Box(
                                 modifier = Modifier
                                     .size(6.dp)
-                                    .background(
-                                        if (isFortressActive) BritishRacingSage else MutedCharcoalOlive,
-                                        CircleShape
-                                    )
+                                    .background(statusColor, CircleShape)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (isFortressActive) "Active & Enforcing" else "Disarmed",
+                                text = statusText,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isFortressActive) BritishRacingSage else MutedCharcoalOlive
+                                color = statusColor
                             )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Switch(
                     checked = isFortressActive,
@@ -236,9 +247,8 @@ fun TitanAntiPornFortressCard() {
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
             if (!isFortressActive) {
+                Spacer(modifier = Modifier.height(10.dp))
                 // OFF STATE: 1-Click Compact Button
                 Button(
                     onClick = trigger1ClickMasterActivation,
@@ -264,265 +274,44 @@ fun TitanAntiPornFortressCard() {
                     color = MutedCharcoalOlive,
                     lineHeight = 15.sp
                 )
-            } else {
-                // ACTIVE STATE: Sleek Compact Telemetry
-
-                // Alerts if background services need attention
-                if (!isVpnRunning) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(TerracottaClay.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                            .border(1.dp, TerracottaClay.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("⚠️", fontSize = 12.sp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "VPN Shield Disarmed",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TerracottaClay
-                                )
-                            }
-                            Button(
-                                onClick = trigger1ClickMasterActivation,
-                                shape = RoundedCornerShape(6.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = TerracottaClay),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                                modifier = Modifier.height(28.dp)
-                            ) {
-                                Text("Arm", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                if (!isAccessibilityConnected) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(AntiqueHoneyBrass.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                            .border(1.dp, AntiqueHoneyBrass.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("ℹ️", fontSize = 12.sp)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "Accessibility Interceptor Off",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AntiqueHoneyBrass
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Button(
-                                    onClick = {
-                                        com.focuscrew.app.util.RestrictedSettingsHelper.openAccessibilitySettings(context)
-                                    },
-                                    shape = RoundedCornerShape(6.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = AntiqueHoneyBrass),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(28.dp)
-                                ) {
-                                    Text("Enable", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                                }
-                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            com.focuscrew.app.util.RestrictedSettingsHelper.openAppInfoForRestrictedSettings(context)
-                                        },
-                                        shape = RoundedCornerShape(6.dp),
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                                        modifier = Modifier.height(28.dp)
-                                    ) {
-                                        Text("Unlock", fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                // Compact 3-Pill Status Grid
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CompactStatusPill(
-                        icon = "🔒",
-                        label = "SafeSearch",
-                        status = "Locked",
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactStatusPill(
-                        icon = "🛡️",
-                        label = "Domains",
-                        status = "${domainsBlocked + blockedSearches} blocked",
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactStatusPill(
-                        icon = "🚫",
-                        label = "Incognito",
-                        status = "Filtered",
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
+            } else if (!isVpnRunning) {
                 Spacer(modifier = Modifier.height(10.dp))
-
-                // Compact 24h Ulysses Lock Row
-                Row(
+                // Alert if VPN drops while shield is enabled
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(WarmLinen, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(TerracottaClay.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
+                        .border(1.dp, TerracottaClay.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⏳", fontSize = 14.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "24-Hour Ulysses Lock",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = SoftEspressoInk
-                            )
-                            Text(
-                                text = if (ulyssesState.isEnabled) "24h delay enforced" else "Instant toggle permitted",
-                                fontSize = 10.sp,
-                                color = MutedCharcoalOlive
-                            )
-                        }
-                    }
-
-                    Switch(
-                        checked = ulyssesState.isEnabled,
-                        onCheckedChange = { enable ->
-                            if (enable) {
-                                UlyssesLockManager.enable()
-                                Toast.makeText(context, "🔒 Ulysses Lock Armed: 24h delay enforced.", Toast.LENGTH_SHORT).show()
-                            } else {
-                                if (UlyssesLockManager.isEligibleToDeactivate()) {
-                                    UlyssesLockManager.completeDeactivation()
-                                    Toast.makeText(context, "Ulysses Lock disabled.", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    showUlyssesCoolDownDialog = true
-                                }
-                            }
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = AntiqueHoneyBrass
-                        )
-                    )
-                }
-
-                if (ulyssesState.isPendingDeactivation) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val remainingMs = UlyssesLockManager.getRemainingCoolDownMs()
-                    val hours = remainingMs / (3600 * 1000)
-                    val mins = (remainingMs % (3600 * 1000)) / (60 * 1000)
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(TerracottaClay.copy(alpha = 0.08f), RoundedCornerShape(8.dp))
-                            .padding(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "⏳ Unlock in: ${hours}h ${mins}m",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TerracottaClay
-                        )
-                        TextButton(
-                            onClick = {
-                                UlyssesLockManager.cancelDeactivation()
-                                Toast.makeText(context, "Cancelled! Shield stays active.", Toast.LENGTH_SHORT).show()
-                            },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                            modifier = Modifier.height(26.dp)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Keep Armed", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = BritishRacingSage)
+                            Text("⚠️", fontSize = 12.sp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "VPN Shield Disarmed",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TerracottaClay
+                            )
                         }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Bottom Quick Action Buttons (Compact Row)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showPurgeConfirmation = true },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, WhisperBorder)
-                    ) {
-                        Text(
-                            text = "🧹 Clear History",
-                            fontSize = 11.sp,
-                            color = SoftEspressoInk,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            if (ulyssesState.isEnabled) {
-                                if (UlyssesLockManager.isEligibleToDeactivate()) {
-                                    showDeactivateDialog = true
-                                } else {
-                                    showUlyssesCoolDownDialog = true
-                                }
-                            } else {
-                                showDeactivateDialog = true
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, TerracottaClay.copy(alpha = 0.3f))
-                    ) {
-                        Text(
-                            text = if (cooldownEndTimeMs > 0L && cardCooldownRemainingMs > 0L) {
-                                "⏳ ${ShieldCooldownManager.formatRemaining(cardCooldownRemainingMs)}"
-                            } else {
-                                "Turn Off"
-                            },
-                            fontSize = 11.sp,
-                            color = TerracottaClay,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = trigger1ClickMasterActivation,
+                            shape = RoundedCornerShape(6.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = TerracottaClay),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("Arm", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
                     }
                 }
             }
@@ -606,80 +395,6 @@ fun TitanAntiPornFortressCard() {
         )
     }
 
-    // 1-Click History Purge Dialog
-    if (showPurgeConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showPurgeConfirmation = false },
-            title = {
-                Text(
-                    text = "🧹 Clear Browser History",
-                    fontWeight = FontWeight.Bold,
-                    color = SoftEspressoInk
-                )
-            },
-            text = {
-                Text(
-                    text = "This opens your browser's Clear Browsing Data screen to wipe cached searches and history.",
-                    fontSize = 12.sp,
-                    color = MutedCharcoalOlive
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showPurgeConfirmation = false
-                        openBrowserHistorySettings(context)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BritishRacingSage)
-                ) {
-                    Text("Open Browser Settings", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPurgeConfirmation = false }) {
-                    Text("Cancel", color = MutedCharcoalOlive)
-                }
-            },
-            containerColor = DaylightPaper
-        )
-    }
-}
-
-@Composable
-private fun CompactStatusPill(
-    icon: String,
-    label: String,
-    status: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .background(WarmLinen, RoundedCornerShape(8.dp))
-            .border(1.dp, WhisperBorder, RoundedCornerShape(8.dp))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(icon, fontSize = 11.sp)
-                Spacer(modifier = Modifier.width(3.dp))
-                Text(
-                    text = label,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = SoftEspressoInk,
-                    maxLines = 1
-                )
-            }
-            Text(
-                text = status,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Medium,
-                color = BritishRacingSage,
-                maxLines = 1
-            )
-        }
-    }
 }
 
 @Composable
@@ -824,44 +539,4 @@ private fun disarmAllDefenses(context: Context) {
     AntiPornDefenderManager.setDefenderEnabled(false)
     AntiPornDefenderManager.setSafeSearchEnforced(true) // SafeSearch is permanently locked
     FreedomVaultManager.setBlockIncognito(false)
-}
-
-private fun openBrowserHistorySettings(context: Context) {
-    val browserPackages = listOf(
-        "com.android.chrome",
-        "com.brave.browser",
-        "com.opera.browser",
-        "com.sec.android.app.sbrowser",
-        "com.microsoft.emmx",
-        "org.mozilla.firefox"
-    )
-
-    var intentFired = false
-    val pm = context.packageManager
-    for (pkg in browserPackages) {
-        val launchIntent = pm.getLaunchIntentForPackage(pkg)
-        if (launchIntent != null) {
-            try {
-                val clearIntent = Intent(Intent.ACTION_VIEW).apply {
-                    data = Uri.parse("chrome://history")
-                    setPackage(pkg)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(clearIntent)
-                intentFired = true
-                break
-            } catch (_: Exception) {}
-        }
-    }
-
-    if (!intentFired) {
-        try {
-            val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://myactivity.google.com")).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(fallback)
-        } catch (_: Exception) {
-            Toast.makeText(context, "Open your browser -> History -> Clear Browsing Data", Toast.LENGTH_LONG).show()
-        }
-    }
 }
