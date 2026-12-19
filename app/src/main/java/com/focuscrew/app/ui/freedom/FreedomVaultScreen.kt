@@ -62,13 +62,11 @@ fun FreedomVaultScreen(
     modifier: Modifier = Modifier
 ) {
     val state by FreedomVaultManager.state.collectAsState()
-    val blockedSearches by AntiPornDefenderManager.blockedSearchesCount.collectAsState()
     val isCurfewActive = remember(state) {
         FreedomVaultManager.isCurrentTimeInDangerZone()
     }
 
     var showUrgeBreaker by remember(initialOpenUrgeBreaker) { mutableStateOf(initialOpenUrgeBreaker) }
-    var showEditWhyDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -122,186 +120,7 @@ fun FreedomVaultScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Component 2: Hero Streak & Emergency SOS (Combined Compact Hero)
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = DaylightPaper),
-            border = androidx.compose.foundation.BorderStroke(1.dp, WhisperBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Left Column: Streak metrics
-                    Column {
-                        Text(
-                            text = "DETOX STREAK",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AntiqueHoneyBrass,
-                            letterSpacing = 1.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = "${state.cleanDaysStreak}",
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = SoftEspressoInk
-                            )
-                            Text(
-                                text = if (state.cleanDaysStreak == 1) " day" else " days",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MutedCharcoalOlive,
-                                modifier = Modifier.padding(bottom = 5.dp, start = 2.dp)
-                            )
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "🏆 Best: ${state.bestStreakDays}d",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MutedCharcoalOlive
-                            )
-                            Text("•", fontSize = 10.sp, color = WhisperBorder)
-                            Text(
-                                text = "⚡ ${state.urgesOvercomeCount} Urges Defeated",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = BritishRacingSage
-                            )
-                        }
-                    }
-
-                    // Right Side: Compact Emergency SOS Button
-                    Button(
-                        onClick = { showUrgeBreaker = true },
-                        modifier = Modifier.height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = AntiqueHoneyBrass),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("⚡", fontSize = 14.sp)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "Break Urge",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Compact Milestone 1-Line Indicator
-                val (milestoneTitle, _) = state.getRecoveryMilestone()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(WarmLinen, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("🧠", fontSize = 12.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Phase: $milestoneTitle",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SoftEspressoInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Component 3: Life Reclaimed (Compact Glanceable 3-Stat Bar)
-        LifeReclaimedCard(
-            cleanDays = state.cleanDaysStreak,
-            searchesIntercepted = blockedSearches,
-            urgesConquered = state.urgesOvercomeCount
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Component 4: Neuroplasticity Timeline (Compact & Collapsible)
-        NeuroplasticityMapCard(cleanDays = state.cleanDaysStreak)
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Component 5: "My Personal Anchor" (Compact Quote Card)
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { showEditWhyDialog = true },
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = DaylightPaper),
-            border = androidx.compose.foundation.BorderStroke(1.dp, WhisperBorder)
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("⚓", fontSize = 14.sp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = "My Personal Anchor",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MutedCharcoalOlive
-                        )
-                        Text(
-                            text = "\"${state.whyIStartedNote}\"",
-                            fontSize = 12.sp,
-                            fontStyle = FontStyle.Italic,
-                            color = SoftEspressoInk,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Edit ✏️",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = AntiqueHoneyBrass
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Component 6: Night Danger Zone Scheduler
+        // Component 2: Night Danger Zone Scheduler
         DangerZoneSettingsCard(
             state = state,
             isCurfewActiveNow = isCurfewActive
@@ -335,59 +154,6 @@ fun FreedomVaultScreen(
             whyIStartedNote = state.whyIStartedNote,
             onDismiss = { showUrgeBreaker = false },
             onUrgeOvercome = { showUrgeBreaker = false }
-        )
-    }
-
-    if (showEditWhyDialog) {
-        var tempWhyText by remember { mutableStateOf(state.whyIStartedNote) }
-
-        AlertDialog(
-            onDismissRequest = { showEditWhyDialog = false },
-            title = {
-                Text(
-                    text = "Edit Your Personal Anchor",
-                    fontWeight = FontWeight.Bold,
-                    color = SoftEspressoInk
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Write your core reason for staying focused. This will appear during urge emergencies.",
-                        fontSize = 12.sp,
-                        color = MutedCharcoalOlive
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = tempWhyText,
-                        onValueChange = { tempWhyText = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        maxLines = 5,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AntiqueHoneyBrass,
-                            unfocusedBorderColor = WhisperBorder
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        FreedomVaultManager.saveWhyIStarted(tempWhyText)
-                        showEditWhyDialog = false
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = BritishRacingSage)
-                ) {
-                    Text("Save", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditWhyDialog = false }) {
-                    Text("Cancel", color = MutedCharcoalOlive)
-                }
-            },
-            containerColor = DaylightPaper
         )
     }
 
