@@ -1,6 +1,8 @@
 package com.focuscrew.app.ui.security
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,7 +17,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focuscrew.app.service.AppSecurityManager
+import com.focuscrew.app.service.UninstallLockManager
 import com.focuscrew.app.ui.theme.*
+import kotlinx.coroutines.delay
 
 /**
  * SecuritySettingsCard — Manage PIN Passcode, Settings Anti-Tamper, and Clock Guard.
@@ -28,6 +32,31 @@ fun SecuritySettingsCard(
     var isPinSet by remember { mutableStateOf(AppSecurityManager.isPinEnabled()) }
     var antiTamperEnabled by remember { mutableStateOf(AppSecurityManager.isSettingsAntiTamperActive.value) }
     var showSetPinDialog by remember { mutableStateOf(false) }
+
+    val isUninstallAdminActive by UninstallLockManager.isAdminActiveState.collectAsState()
+    val uninstallUnlockEndTimeMs by UninstallLockManager.unlockEndTimeMs.collectAsState()
+    var tickNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    val deviceAdminLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        UninstallLockManager.refreshAdminState(context)
+    }
+
+    LaunchedEffect(Unit) {
+        UninstallLockManager.initialize(context)
+        tickNowMs = System.currentTimeMillis()
+    }
+
+    LaunchedEffect(uninstallUnlockEndTimeMs) {
+        if (uninstallUnlockEndTimeMs <= 0L) return@LaunchedEffect
+        while (true) {
+            val now = System.currentTimeMillis()
+            tickNowMs = now
+            if (now >= uninstallUnlockEndTimeMs) break
+            delay(1000L)
+        }
+    }
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -149,6 +178,124 @@ fun SecuritySettingsCard(
                         uncheckedTrackColor = WarmLinen
                     )
                 )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = WhisperBorder)
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Row 3: 24-Hour Uninstall Protection (Device Admin)
+            val uninstallRemainingMs = if (uninstallUnlockEndTimeMs > 0L) {
+                (uninstallUnlockEndTimeMs - tickNowMs).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            val isCooldownRunning = uninstallUnlockEndTimeMs > 0L && uninstallRemainingMs > 0L
+            val isCooldownComplete = uninstallUnlockEndTimeMs > 0L && uninstallRemainingMs <= 0L
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "24-Hour Uninstall Protection",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SoftEspressoInk
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        !isUninstallAdminActive ->
+                            "Enable Device Admin to block normal uninstall. Unlocking requires a 24-hour wait."
+                        isCooldownRunning ->
+                            "Unlock cooldown running: ${UninstallLockManager.formatRemaining(uninstallRemainingMs)} left"
+                        isCooldownComplete ->
+                            "24-hour wait complete. You can now disable protection and uninstall."
+                        else ->
+                            "Protected — Uninstall is blocked. Request a 24h unlock to remove."
+                    },
+                    fontSize = 11.sp,
+                    color = when {
+                        !isUninstallAdminActive -> MutedCharcoalOlive
+                        isCooldownRunning -> TerracottaClay
+                        else -> BritishRacingSage
+                    }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                when {
+                    !isUninstallAdminActive -> {
+                        Button(
+                            onClick = {
+                                deviceAdminLauncher.launch(UninstallLockManager.buildActivateIntent(context))
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = BritishRacingSage),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "🔒 Enable 24h Uninstall Lock",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    isCooldownRunning -> {
+                        OutlinedButton(
+                            onClick = {
+                                UninstallLockManager.cancelUnlockCooldown(context)
+                                Toast.makeText(context, "Cooldown cancelled. App stays protected. 🔒", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, BritishRacingSage.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "Keep Protected (${UninstallLockManager.formatRemaining(uninstallRemainingMs)})",
+                                color = BritishRacingSage,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    isCooldownComplete -> {
+                        Button(
+                            onClick = {
+                                val removed = UninstallLockManager.removeDeviceAdminIfUnlocked(context)
+                                if (removed) {
+                                    Toast.makeText(context, "Uninstall protection disabled.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = TerracottaClay),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "Disable Protection (Now Allowed)",
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    else -> {
+                        OutlinedButton(
+                            onClick = {
+                                tickNowMs = System.currentTimeMillis()
+                                UninstallLockManager.startUnlockCooldown(context)
+                                Toast.makeText(context, "24-hour unlock timer started.", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, TerracottaClay.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "Request 24h Unlock",
+                                color = TerracottaClay,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
         }
     }
