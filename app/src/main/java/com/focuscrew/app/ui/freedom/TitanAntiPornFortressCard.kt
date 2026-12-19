@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
-import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +55,7 @@ import com.focuscrew.app.service.AntiPornDefenderManager
 import com.focuscrew.app.service.BlockerManager
 import com.focuscrew.app.service.FocusCrewVpnService
 import com.focuscrew.app.service.FreedomVaultManager
+import com.focuscrew.app.service.ShieldCooldownManager
 import com.focuscrew.app.service.UlyssesLockManager
 import com.focuscrew.app.ui.theme.AntiqueHoneyBrass
 import com.focuscrew.app.ui.theme.BritishRacingSage
@@ -67,7 +67,6 @@ import com.focuscrew.app.ui.theme.TerracottaClay
 import com.focuscrew.app.ui.theme.WarmLinen
 import com.focuscrew.app.ui.theme.WhisperBorder
 import kotlinx.coroutines.delay
-import java.util.Locale
 
 @Composable
 fun TitanAntiPornFortressCard() {
@@ -80,13 +79,29 @@ fun TitanAntiPornFortressCard() {
 
     val isFortressActive = isVpnRunning || isDefenderActive
     val ulyssesState by UlyssesLockManager.state.collectAsState()
+    val cooldownEndTimeMs by ShieldCooldownManager.endTimeMs.collectAsState()
 
     var showDeactivateDialog by remember { mutableStateOf(false) }
     var showUlyssesCoolDownDialog by remember { mutableStateOf(false) }
     var showPurgeConfirmation by remember { mutableStateOf(false) }
+    var cardCooldownRemainingMs by remember { mutableStateOf(0L) }
 
     LaunchedEffect(Unit) {
         UlyssesLockManager.initialize(context)
+        ShieldCooldownManager.initialize(context)
+    }
+
+    LaunchedEffect(cooldownEndTimeMs) {
+        if (cooldownEndTimeMs <= 0L) {
+            cardCooldownRemainingMs = 0L
+            return@LaunchedEffect
+        }
+        while (true) {
+            val remaining = (cooldownEndTimeMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            cardCooldownRemainingMs = remaining
+            if (remaining <= 0L) break
+            delay(1000L)
+        }
     }
 
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
@@ -103,6 +118,7 @@ fun TitanAntiPornFortressCard() {
     }
 
     val trigger1ClickMasterActivation: () -> Unit = {
+        ShieldCooldownManager.cancel(context)
         armAllDefenses(context)
         val prepareIntent = VpnService.prepare(context)
         if (prepareIntent != null) {
@@ -115,6 +131,7 @@ fun TitanAntiPornFortressCard() {
     }
 
     val executeDeactivation: () -> Unit = {
+        ShieldCooldownManager.cancel(context)
         disarmAllDefenses(context)
         val vpnIntent = Intent(context, FocusCrewVpnService::class.java).apply {
             action = "STOP_VPN"
@@ -497,7 +514,11 @@ fun TitanAntiPornFortressCard() {
                         border = androidx.compose.foundation.BorderStroke(1.dp, TerracottaClay.copy(alpha = 0.3f))
                     ) {
                         Text(
-                            text = "Turn Off",
+                            text = if (cooldownEndTimeMs > 0L && cardCooldownRemainingMs > 0L) {
+                                "⏳ ${ShieldCooldownManager.formatRemaining(cardCooldownRemainingMs)}"
+                            } else {
+                                "Turn Off"
+                            },
                             fontSize = 11.sp,
                             color = TerracottaClay,
                             fontWeight = FontWeight.SemiBold
@@ -514,6 +535,11 @@ fun TitanAntiPornFortressCard() {
             onConfirmDeactivate = {
                 showDeactivateDialog = false
                 executeDeactivation()
+            },
+            onCancelCooldown = {
+                ShieldCooldownManager.cancel(context)
+                showDeactivateDialog = false
+                Toast.makeText(context, "Cooldown cancelled. Shield stays ON. 🛡️", Toast.LENGTH_SHORT).show()
             },
             onDismiss = { showDeactivateDialog = false }
         )
@@ -656,41 +682,39 @@ private fun CompactStatusPill(
     }
 }
 
-private const val DEACTIVATE_COOLDOWN_SECONDS = 3 * 60 * 60 // 3 hours
-
-private fun formatCooldown(totalSeconds: Int): String {
-    val safeSeconds = totalSeconds.coerceAtLeast(0)
-    val hours = safeSeconds / 3600
-    val minutes = (safeSeconds % 3600) / 60
-    val seconds = safeSeconds % 60
-    return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
-}
-
 @Composable
 private fun DeactivateFortressDialog(
     onConfirmDeactivate: () -> Unit,
+    onCancelCooldown: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val endTimeMillis = remember {
-        SystemClock.elapsedRealtime() + DEACTIVATE_COOLDOWN_SECONDS * 1000L
-    }
-    var countdownSeconds by remember { mutableIntStateOf(DEACTIVATE_COOLDOWN_SECONDS) }
+    val context = LocalContext.current
+    val endTimeMs by ShieldCooldownManager.endTimeMs.collectAsState()
+    var remainingMs by remember { mutableStateOf(ShieldCooldownManager.COOLDOWN_DURATION_MS) }
     var isCountdownComplete by remember { mutableStateOf(false) }
 
-    LaunchedEffect(endTimeMillis) {
+    LaunchedEffect(Unit) {
+        val activeEnd = ShieldCooldownManager.startOrResume(context)
+        val initialRemaining = (activeEnd - System.currentTimeMillis()).coerceAtLeast(0L)
+        remainingMs = initialRemaining
+        isCountdownComplete = initialRemaining <= 0L
+    }
+
+    LaunchedEffect(endTimeMs) {
+        if (endTimeMs <= 0L) return@LaunchedEffect
         while (true) {
-            val remainingMillis = endTimeMillis - SystemClock.elapsedRealtime()
-            if (remainingMillis <= 0L) {
-                countdownSeconds = 0
+            val remaining = (endTimeMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            remainingMs = remaining
+            if (remaining <= 0L) {
                 isCountdownComplete = true
                 break
             }
-            countdownSeconds = ((remainingMillis + 999L) / 1000L).toInt()
+            isCountdownComplete = false
             delay(1000L)
         }
     }
 
-    val formattedCountdown = formatCooldown(countdownSeconds)
+    val formattedCountdown = ShieldCooldownManager.formatRemaining(remainingMs)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -711,7 +735,7 @@ private fun DeactivateFortressDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = if (!isCountdownComplete) {
-                        "Pause and breathe: $formattedCountdown..."
+                        "Pause and breathe: $formattedCountdown...\nTimer keeps running in the background."
                     } else {
                         "Are you sure you want to proceed?"
                     },
@@ -738,7 +762,7 @@ private fun DeactivateFortressDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onCancelCooldown) {
                 Text("Keep On", color = BritishRacingSage, fontWeight = FontWeight.Bold)
             }
         },
