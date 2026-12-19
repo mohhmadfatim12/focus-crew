@@ -22,7 +22,7 @@ import com.focuscrew.app.ui.theme.*
 import kotlinx.coroutines.delay
 
 /**
- * SecuritySettingsCard — Manage PIN Passcode, Settings Anti-Tamper, and Clock Guard.
+ * SecuritySettingsCard — Manage PIN Passcode and 24-Hour Uninstall Protection.
  */
 @Composable
 fun SecuritySettingsCard(
@@ -30,7 +30,6 @@ fun SecuritySettingsCard(
 ) {
     val context = LocalContext.current
     var isPinSet by remember { mutableStateOf(AppSecurityManager.isPinEnabled()) }
-    var antiTamperEnabled by remember { mutableStateOf(AppSecurityManager.isSettingsAntiTamperActive.value) }
     var showSetPinDialog by remember { mutableStateOf(false) }
 
     val isUninstallAdminActive by UninstallLockManager.isAdminActiveState.collectAsState()
@@ -89,7 +88,7 @@ fun SecuritySettingsCard(
                         color = SoftEspressoInk
                     )
                     Text(
-                        text = "PIN Passcode & Android Settings Anti-Tamper",
+                        text = "PIN Passcode & 24h Uninstall Protection",
                         fontSize = 11.sp,
                         color = MutedCharcoalOlive
                     )
@@ -139,52 +138,10 @@ fun SecuritySettingsCard(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
-            // Row 2: Android Settings Anti-Tamper
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Settings Anti-Tamper Guard",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SoftEspressoInk
-                    )
-                    Text(
-                        text = "Prevents Force-Stop & Uninstall in phone settings during active focus",
-                        fontSize = 11.sp,
-                        color = MutedCharcoalOlive
-                    )
-                }
-
-                Switch(
-                    checked = antiTamperEnabled,
-                    onCheckedChange = { enable ->
-                        AppSecurityManager.setSettingsAntiTamper(enable)
-                        antiTamperEnabled = enable
-                        Toast.makeText(
-                            context,
-                            if (enable) "🛡️ Settings Anti-Tamper ON" else "Anti-Tamper OFF",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                        checkedTrackColor = BritishRacingSage,
-                        uncheckedThumbColor = MutedCharcoalOlive,
-                        uncheckedTrackColor = WarmLinen
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
             HorizontalDivider(color = WhisperBorder)
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Row 3: 24-Hour Uninstall Protection (Device Admin)
+            // Row 2: 24-Hour Uninstall Protection (Device Admin)
             val uninstallRemainingMs = if (uninstallUnlockEndTimeMs > 0L) {
                 (uninstallUnlockEndTimeMs - tickNowMs).coerceAtLeast(0L)
             } else {
