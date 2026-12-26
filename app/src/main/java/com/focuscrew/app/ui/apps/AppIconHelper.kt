@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,35 +17,52 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+private const val ICON_TARGET_SIZE_PX = 96
+private val appIconCache = LruCache<String, ImageBitmap>(120)
 
 @Composable
 fun AppIcon(
     drawable: Drawable?,
     appName: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    cacheKey: String? = null
 ) {
-    val bitmap = remember(drawable) {
+    val imageBitmap = remember(cacheKey ?: drawable) {
+        if (cacheKey != null) {
+            appIconCache.get(cacheKey)?.let { return@remember it }
+        }
         drawable?.let { d ->
-            if (d is BitmapDrawable && d.bitmap != null) {
+            val bitmap = if (d is BitmapDrawable && d.bitmap != null &&
+                d.bitmap.width <= ICON_TARGET_SIZE_PX * 2 && d.bitmap.height <= ICON_TARGET_SIZE_PX * 2
+            ) {
                 d.bitmap
             } else {
-                val width = if (d.intrinsicWidth > 0) d.intrinsicWidth else 96
-                val height = if (d.intrinsicHeight > 0) d.intrinsicHeight else 96
-                val b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val b = Bitmap.createBitmap(
+                    ICON_TARGET_SIZE_PX,
+                    ICON_TARGET_SIZE_PX,
+                    Bitmap.Config.ARGB_8888
+                )
                 val canvas = Canvas(b)
                 d.setBounds(0, 0, canvas.width, canvas.height)
                 d.draw(canvas)
                 b
             }
+            val img = bitmap.asImageBitmap()
+            if (cacheKey != null) {
+                appIconCache.put(cacheKey, img)
+            }
+            img
         }
     }
 
-    if (bitmap != null) {
+    if (imageBitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = imageBitmap,
             contentDescription = "$appName icon",
             modifier = modifier
                 .size(38.dp)

@@ -82,6 +82,8 @@ import com.focuscrew.app.ui.settings.SettingsScreen
 import com.focuscrew.app.ui.theme.FocusCrewTheme
 import com.focuscrew.app.ui.timer.TimerManager
 import com.focuscrew.app.ui.timer.TimerScreen
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 import com.focuscrew.app.service.FreedomVaultManager
@@ -219,8 +221,11 @@ private fun MainContent(
     val isServiceConnected by BlockerManager.isServiceConnected.collectAsState()
     val blockedPackages by BlockerManager.blockedPackages.collectAsState()
     val isAlwaysOnBlocking by BlockerManager.isAlwaysOnBlockingEnabled.collectAsState()
-    val timerSnapshot by TimerManager.snapshot.collectAsState()
-    val isTimerRunning = timerSnapshot.status is TimerStatus.Running
+    val isTimerRunning by remember {
+        TimerManager.snapshot
+            .map { it.status is TimerStatus.Running }
+            .distinctUntilChanged()
+    }.collectAsState(initial = TimerManager.snapshot.value.status is TimerStatus.Running)
     val reelStats by ReelCounterManager.stats.collectAsState()
 
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)

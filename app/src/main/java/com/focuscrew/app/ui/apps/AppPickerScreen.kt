@@ -536,7 +536,8 @@ fun AppPickerScreen(
                 } else {
                     items(
                         items = filteredApps,
-                        key = { it.packageName }
+                        key = { it.packageName },
+                        contentType = { "app_row" }
                     ) { app ->
                         val isBlocked = blockedPackages.contains(app.packageName)
                         AppPickerRow(
@@ -596,6 +597,7 @@ fun AppPickerRow(
                 AppIcon(
                     drawable = app.icon,
                     appName = app.appName,
+                    cacheKey = app.packageName,
                     modifier = Modifier.size(38.dp)
                 )
 

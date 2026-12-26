@@ -45,6 +45,9 @@ object TimerManager {
     private var repository: FocusRepository? = null
     private var activeSessionDbId: Long? = null
     private var activePlannedDurationMs: Long = 0L
+    private var lastNotifiedSecond: Long = -1L
+    private var lastNotifiedStatus: TimerStatus? = null
+    private var lastNotifiedIsBreak: Boolean = false
     var activeSubject: String = "Deep Focus"
         private set
 
@@ -351,7 +354,7 @@ object TimerManager {
         tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
-                delay(500L)
+                delay(1000L)
                 updateSnapshot()
 
                 val status = stateMachine.currentStatus
@@ -400,7 +403,15 @@ object TimerManager {
         )
         _snapshot.value = snap
         appContext?.let { ctx ->
-            TimerNotificationManager.updateNotification(ctx, snap, activeSubject)
+            val currentSecond = snap.remainingMs / 1000L
+            val statusChanged = lastNotifiedStatus?.let { it::class } != snap.status::class ||
+                lastNotifiedIsBreak != snap.isBreak
+            if (statusChanged || currentSecond != lastNotifiedSecond) {
+                lastNotifiedSecond = currentSecond
+                lastNotifiedStatus = snap.status
+                lastNotifiedIsBreak = snap.isBreak
+                TimerNotificationManager.updateNotification(ctx, snap, activeSubject)
+            }
         }
     }
 }

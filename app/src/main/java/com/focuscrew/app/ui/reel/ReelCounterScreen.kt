@@ -71,7 +71,9 @@ fun ReelCounterScreen(
     var showResetDialog by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        com.focuscrew.app.util.UsageStatsHelper.syncExactTimesIfPermitted(context)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.focuscrew.app.util.UsageStatsHelper.syncExactTimesIfPermitted(context)
+        }
     }
 
     Column(
